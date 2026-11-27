@@ -15,6 +15,7 @@ import {
   MusicianProfile,
   NotificationItem,
   SessionProposal,
+  SubscriptionTier,
   SupportTicket,
   SupportTicketCategory,
 } from '@/types';
@@ -139,6 +140,7 @@ export class DemoRepository {
     goals: [],
     commitment: [],
   };
+  constructor(private readonly subscriptionTier: SubscriptionTier = 'amplified') {}
   async getProfile(id: string) {
     return id === 'me' ? this.profile : demoProfiles.find((p) => p.id === id) || null;
   }
@@ -309,10 +311,12 @@ export class DemoRepository {
     this.blocked.delete(targetId);
   }
   async getSubscriptionTier() {
-    return 'amplified' as const;
+    return this.subscriptionTier;
   }
   async getLikeAllowance() {
-    return { tier: 'amplified' as const, used: 0, limit: null, remaining: null };
+    return this.subscriptionTier === 'amplified'
+      ? { tier: 'amplified' as const, used: 0, limit: null, remaining: null }
+      : { tier: 'free' as const, used: 0, limit: 10, remaining: 10 };
   }
   async listProfilesWhoLikedMe() {
     return demoProfiles.slice(2, 6);

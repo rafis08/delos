@@ -5,6 +5,7 @@ import { router } from 'expo-router';
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { demoUser } from '@/data/demoData';
 import {
+  enableAppReviewRepository,
   enableDemoRepository,
   enableSupabaseRepository,
   repository,
@@ -130,8 +131,10 @@ export function AppProvider({ children }: React.PropsWithChildren) {
       if (!active) return;
       const id = hasVerifiedEmail(session) ? session!.user.id : null;
       if (id && isAppReviewAccount(session?.user.email)) {
-        enableDemoRepository();
-        setDemoMode(true);
+        enableAppReviewRepository();
+        // Review data is fictional and populated, but this is not ordinary demo
+        // mode: Apple must be able to open the real App Store purchase flow.
+        setDemoMode(false);
         setUserId('me');
         setProfile(demoUser);
         setNotifications(await needRepo().listNotifications());
@@ -227,8 +230,8 @@ export function AppProvider({ children }: React.PropsWithChildren) {
           throw new Error('Confirm your email before signing in. Check your inbox for the link.');
         }
         if (isAppReviewAccount(data.user.email)) {
-          enableDemoRepository();
-          setDemoMode(true);
+          enableAppReviewRepository();
+          setDemoMode(false);
           setUserId('me');
           setProfile(demoUser);
           setNotifications(await needRepo().listNotifications());

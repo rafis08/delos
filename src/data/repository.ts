@@ -1023,9 +1023,13 @@ export const supabase =
     : null;
 const productionRepository = supabase ? new SupabaseRepository(supabase) : null;
 const demoRepository = new DemoRepository();
+const appReviewRepository = new DemoRepository('free');
 export let repository: DelosRepository | null = productionRepository;
 export function enableDemoRepository() {
   repository = demoRepository;
+}
+export function enableAppReviewRepository() {
+  repository = appReviewRepository;
 }
 export function enableSupabaseRepository() {
   repository = productionRepository;

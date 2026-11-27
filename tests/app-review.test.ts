@@ -19,8 +19,26 @@ describe('App Review access and safety', () => {
   it('does not claim unsupported background audio', () => {
     const plist = readFileSync('ios/Delos/Info.plist', 'utf8');
     const config = readFileSync('app.json', 'utf8');
+    const cloudScript = readFileSync('ios/ci_scripts/ci_post_clone.sh', 'utf8');
     expect(plist).not.toContain('<string>audio</string>');
-    expect(config).toContain('"enableBackgroundPlayback": false');
+    expect(config).not.toContain('"expo-audio"');
+    expect(cloudScript).toContain("grep -q '<string>audio</string>'");
+  });
+
+  it('gives reviewers populated data without disabling App Store purchases', () => {
+    const context = readFileSync('src/store/AppContext.tsx', 'utf8');
+    const repository = readFileSync('src/data/repository.ts', 'utf8');
+    expect(repository).toContain("new DemoRepository('free')");
+    expect(context).toContain('enableAppReviewRepository()');
+    expect(context).toMatch(/enableAppReviewRepository\(\);\s+setDemoMode\(false\)/);
+  });
+
+  it('shows report and block controls directly on member profiles', () => {
+    const profile = readFileSync('app/profile/[id].tsx', 'utf8');
+    expect(profile).toContain('Safety controls');
+    expect(profile).toContain('label="Report"');
+    expect(profile).toContain('label="Block"');
+    expect(profile).toContain('removed from Discovery, Matches, and Messages immediately');
   });
 
   it('presents legal documents before acceptance during account creation only', () => {

@@ -60,6 +60,28 @@ export default function FullProfile() {
   const performances = p.media.filter((item) => item.type !== 'image');
   const isOwner = id === 'me';
   const c = isOwner ? null : calculateCompatibility(profile, p, preferences ?? undefined);
+  const reportMember = () => router.push(`/report/${p.id}`);
+  const blockMember = () =>
+    Alert.alert(
+      `Block ${p.displayName}?`,
+      'They will be removed from Discovery, Matches, and Messages immediately. Delos safety staff will also be notified.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Block member',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await block(p.id);
+              Alert.alert('Member blocked', `${p.displayName} has been removed from your Delos experience.`);
+              router.replace('/(tabs)/discover');
+            } catch {
+              Alert.alert('Could not block member', 'Please try again. If this continues, contact Delos Support.');
+            }
+          },
+        },
+      ],
+    );
   return (
     <Screen>
       <Header
@@ -84,12 +106,9 @@ export default function FullProfile() {
                   {
                     text: 'Block',
                     style: 'destructive',
-                    onPress: async () => {
-                      await block(p.id);
-                      router.back();
-                    },
+                    onPress: blockMember,
                   },
-                  { text: 'Report', onPress: () => router.push(`/report/${p.id}`) },
+                  { text: 'Report', onPress: reportMember },
                   { text: 'Cancel', style: 'cancel' },
                 ])
               }
@@ -112,6 +131,27 @@ export default function FullProfile() {
       </Text>
       {c && <Text style={styles.explain}>{c.explanation}</Text>}
       <TrustSignals profile={p} />
+      {!isOwner && (
+        <View style={styles.safetyPanel}>
+          <View style={styles.safetyHeader}>
+            <Ionicons name="shield-checkmark-outline" size={21} color={colors.text} />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.safetyTitle}>Safety controls</Text>
+              <Text style={styles.safetyBody}>
+                Report objectionable content or remove this member from your Delos experience.
+              </Text>
+            </View>
+          </View>
+          <View style={styles.safetyActions}>
+            <View style={{ flex: 1 }}>
+              <Button label="Report" variant="secondary" onPress={reportMember} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Button label="Block" variant="danger" onPress={blockMember} />
+            </View>
+          </View>
+        </View>
+      )}
       {isOwner && (
         <View style={styles.ownerActions}>
           <Button label="Edit profile" onPress={() => router.push('/edit-profile')} />
@@ -283,6 +323,18 @@ function CompatibilityBars({
 const styles = StyleSheet.create({
   headerActions: { flexDirection: 'row', gap: 6 },
   ownerActions: { gap: 8 },
+  safetyPanel: {
+    gap: 12,
+    padding: space.md,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: '#E5D5B8',
+    backgroundColor: '#FFF9EC',
+  },
+  safetyHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  safetyTitle: { color: colors.text, fontWeight: '900', fontSize: 15 },
+  safetyBody: { color: colors.muted, fontSize: 12, lineHeight: 17, marginTop: 3 },
+  safetyActions: { flexDirection: 'row', gap: 10 },
   link: { color: '#8B5000', fontWeight: '800', paddingVertical: 5 },
   bars: { gap: 16 },
   barItem: { gap: 6 },

@@ -9,6 +9,14 @@ REPOSITORY_ROOT="$(CDPATH= cd -- "$SCRIPT_DIR/../.." && pwd)"
 
 cd "$REPOSITORY_ROOT"
 
+# App Review rejects apps that claim background audio without actually playing
+# continuously. Fail the cloud build if this capability is ever reintroduced.
+if grep -A8 '<key>UIBackgroundModes</key>' "$REPOSITORY_ROOT/ios/Delos/Info.plist" 2>/dev/null \
+  | grep -q '<string>audio</string>'; then
+  echo "error: unsupported background audio mode is present in Info.plist"
+  exit 1
+fi
+
 # Expo reads public client configuration while Metro creates the production
 # bundle. Xcode Cloud variables are not files, so materialize only the values
 # explicitly provided by the workflow. This file remains local to the build.
