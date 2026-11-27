@@ -27,7 +27,7 @@ export interface BillingService {
   getCustomerInfo(): Promise<BillingCustomer>;
   hasProEntitlement(): Promise<boolean>;
   startSubscription(): Promise<void>;
-  purchasePackage(packageIdentifier: 'monthly' | 'yearly' | 'lifetime'): Promise<boolean>;
+  purchasePackage(packageIdentifier: string): Promise<boolean>;
   manageSubscription(): Promise<void>;
   restorePurchases(): Promise<boolean>;
 }
@@ -84,7 +84,10 @@ async function nativePurchases() {
 async function syncNativeEntitlement() {
   if (!supabase) return;
   const { error } = await supabase.functions.invoke('sync-revenuecat-entitlement');
-  if (error) throw error;
+  if (error)
+    throw new Error(
+      'Apple confirmed your access, but Delos could not finish activating it. Use Restore purchases to try again.',
+    );
 }
 
 function hasPro(customerInfo: { entitlements: { active: Record<string, unknown> } }) {
@@ -93,8 +96,7 @@ function hasPro(customerInfo: { entitlements: { active: Record<string, unknown> 
 
 function storeConfigurationError(cause: unknown) {
   const message = cause instanceof Error ? cause.message : String(cause || '');
-  const code =
-    typeof cause === 'object' && cause && 'code' in cause ? String(cause.code) : '';
+  const code = typeof cause === 'object' && cause && 'code' in cause ? String(cause.code) : '';
   if (
     code === '23' ||
     message.includes('configuration') ||
@@ -154,8 +156,8 @@ const nativeStoreBilling: BillingService = {
         throw new Error('No App Store products are attached to the current offering.');
       }
       const { default: RevenueCatUI, PAYWALL_RESULT } = await import('react-native-purchases-ui');
-      const result = await RevenueCatUI.presentPaywallIfNeeded({
-        requiredEntitlementIdentifier: REVENUECAT_ENTITLEMENT,
+      const result = await RevenueCatUI.presentPaywall({
+        offering: offerings.current,
         displayCloseButton: true,
       });
       if (result === PAYWALL_RESULT.CANCELLED || result === PAYWALL_RESULT.NOT_PRESENTED) return;
@@ -172,13 +174,8 @@ const nativeStoreBilling: BillingService = {
     const Purchases = await nativePurchases();
     const offerings = await Purchases.getOfferings();
     const packages = offerings.current?.availablePackages || [];
-    const selected = packages.find(
-      (item) =>
-        item.identifier === `$rc_${packageIdentifier}` ||
-        item.identifier === packageIdentifier ||
-        item.product.identifier === packageIdentifier,
-    );
-    if (!selected) throw new Error(`${packageIdentifier} is not available from the App Store.`);
+    const selected = packages.find((item) => item.identifier === packageIdentifier);
+    if (!selected) throw new Error('This plan is no longer available from the App Store.');
     try {
       const { customerInfo } = await Purchases.purchasePackage(selected);
       const active = hasPro(customerInfo);

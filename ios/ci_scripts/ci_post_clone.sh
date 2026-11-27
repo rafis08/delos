@@ -11,10 +11,20 @@ cd "$REPOSITORY_ROOT"
 
 # App Review rejects apps that claim background audio without actually playing
 # continuously. Fail the cloud build if this capability is ever reintroduced.
-if grep -A8 '<key>UIBackgroundModes</key>' "$REPOSITORY_ROOT/ios/Delos/Info.plist" 2>/dev/null \
-  | grep -q '<string>audio</string>'; then
-  echo "error: unsupported background audio mode is present in Info.plist"
-  exit 1
+sh "$SCRIPT_DIR/check_background_audio.sh" "$REPOSITORY_ROOT/ios/Delos/Info.plist"
+
+if [ "${CI_XCODEBUILD_ACTION:-}" = archive ]; then
+  if [ -z "${EXPO_PUBLIC_SUPABASE_URL:-}" ] || [ -z "${EXPO_PUBLIC_SUPABASE_ANON_KEY:-}" ]; then
+    echo "error: set EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY in this Xcode Cloud workflow"
+    exit 1
+  fi
+  case "${EXPO_PUBLIC_REVENUECAT_IOS_API_KEY:-}" in
+    appl_?*) ;;
+    *)
+      echo "error: set EXPO_PUBLIC_REVENUECAT_IOS_API_KEY to the appl_ iOS SDK key in this Xcode Cloud workflow"
+      exit 1
+      ;;
+  esac
 fi
 
 # Expo reads public client configuration while Metro creates the production

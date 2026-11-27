@@ -20,6 +20,13 @@ import {
   SupportTicketCategory,
 } from '@/types';
 
+type SafetyNotice = (notice: {
+  action: 'report' | 'block';
+  profile: MusicianProfile;
+  reason: string;
+  details: string;
+}) => Promise<void>;
+
 export class DemoRepository {
   private supportTickets: SupportTicket[] = [];
   private profile = demoUser;
@@ -140,8 +147,12 @@ export class DemoRepository {
     goals: [],
     commitment: [],
   };
-  constructor(private readonly subscriptionTier: SubscriptionTier = 'amplified') {}
+  constructor(
+    private readonly subscriptionTier: SubscriptionTier = 'amplified',
+    private readonly submitSafetyNotice?: SafetyNotice,
+  ) {}
   async getProfile(id: string) {
+    if (this.blocked.has(id)) return null;
     return id === 'me' ? this.profile : demoProfiles.find((p) => p.id === id) || null;
   }
   async saveProfile(profile: MusicianProfile) {
@@ -185,9 +196,11 @@ export class DemoRepository {
     this.passed.add(targetId);
   }
   async listConversations() {
-    return [...this.conversations];
+    return this.conversations.filter((item) => !this.blocked.has(item.profileId));
   }
   async listMessages(id: string) {
+    const conversation = this.conversations.find((item) => item.id === id);
+    if (conversation && this.blocked.has(conversation.profileId)) return [];
     return [...(this.messages[id] || [])];
   }
   subscribeMessages(id: string, onMessage: (message: Message) => void) {
@@ -226,10 +239,22 @@ export class DemoRepository {
     return result;
   }
   async block(targetId: string) {
+    if (this.blocked.has(targetId)) return;
+    const profile = await this.getProfile(targetId);
+    if (!profile || targetId === 'me') throw new Error('This musician is unavailable.');
+    await this.submitSafetyNotice?.({
+      action: 'block',
+      profile,
+      reason: 'Member blocked',
+      details: '',
+    });
     this.blocked.add(targetId);
-    this.conversations = this.conversations.filter((item) => item.profileId !== targetId);
   }
-  async report() {}
+  async report(targetId: string, reason: string, details: string) {
+    const profile = await this.getProfile(targetId);
+    if (!profile || targetId === 'me') throw new Error('This musician is unavailable.');
+    await this.submitSafetyNotice?.({ action: 'report', profile, reason, details });
+  }
   async deleteAccount() {}
   async exportAccountData(): Promise<Record<string, unknown>> {
     return {
@@ -319,7 +344,7 @@ export class DemoRepository {
       : { tier: 'free' as const, used: 0, limit: 10, remaining: 10 };
   }
   async listProfilesWhoLikedMe() {
-    return demoProfiles.slice(2, 6);
+    return demoProfiles.slice(2, 6).filter((profile) => !this.blocked.has(profile.id));
   }
   async rewindLastPass() {
     return null;
@@ -339,13 +364,15 @@ export class DemoRepository {
     this.saved.add(targetId);
   }
   async listSavedProfiles() {
-    return demoProfiles.filter((profile) => this.saved.has(profile.id));
+    return demoProfiles.filter(
+      (profile) => this.saved.has(profile.id) && !this.blocked.has(profile.id),
+    );
   }
   async removeSavedProfile(targetId: string) {
     this.saved.delete(targetId);
   }
   async listBandCalls() {
-    return [...this.bandCalls];
+    return this.bandCalls.filter((item) => !this.blocked.has(item.creatorId));
   }
   async createBandCall(input: Omit<BandCall, 'id' | 'creatorId' | 'creatorName' | 'createdAt'>) {
     this.bandCalls.unshift({

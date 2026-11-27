@@ -1023,7 +1023,17 @@ export const supabase =
     : null;
 const productionRepository = supabase ? new SupabaseRepository(supabase) : null;
 const demoRepository = new DemoRepository();
-const appReviewRepository = new DemoRepository('free');
+const appReviewRepository = new DemoRepository(
+  'free',
+  async ({ action, profile, reason, details }) => {
+    if (!productionRepository) throw new Error('The safety team could not be reached.');
+    await productionRepository.createSupportTicket({
+      category: 'Safety',
+      subject: action === 'block' ? 'App Review: member blocked' : 'App Review: member reported',
+      description: `App Review exercise targeting the fictional profile ${profile.displayName} (${profile.id}).\nReason: ${reason}${details ? `\nDetails: ${details}` : ''}`,
+    });
+  },
+);
 export let repository: DelosRepository | null = productionRepository;
 export function enableDemoRepository() {
   repository = demoRepository;

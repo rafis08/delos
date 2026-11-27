@@ -4,7 +4,7 @@ import { Alert, Linking, StyleSheet, Text, View } from 'react-native';
 import { useEffect, useState } from 'react';
 import { Button, Header, Screen } from '@/components/ui';
 import { repository } from '@/data/repository';
-import { billingService } from '@/services/billing';
+import { billingService, type BillingPackage } from '@/services/billing';
 import { useApp } from '@/store/AppContext';
 import { colors, radius, space, type } from '@/theme';
 import { LEGAL_BASE_URL } from '@/config/legal';
@@ -29,17 +29,26 @@ export default function Premium() {
   const [tier, setTier] = useState<'free' | 'amplified'>('free');
   const [busy, setBusy] = useState(false);
   const [boosting, setBoosting] = useState(false);
-  const [offer, setOffer] = useState({ price: '$9.99', period: 'month', configured: true });
+  const [packages, setPackages] = useState<BillingPackage[]>([]);
+  const [storeStatus, setStoreStatus] = useState<'loading' | 'ready' | 'unavailable'>('loading');
   const { checkout, source } = useLocalSearchParams<{ checkout?: string; source?: string }>();
   const { demoMode } = useApp();
+  const nativeStore = billingService.availability === 'native-store' && !demoMode;
+  const loadPackages = async () => {
+    setStoreStatus('loading');
+    try {
+      const plans = await billingService.getPackages();
+      setPackages(plans);
+      setStoreStatus(plans.length ? 'ready' : 'unavailable');
+    } catch {
+      setStoreStatus('unavailable');
+    }
+  };
   useEffect(() => {
     void repository
       ?.trackEvent('premium_viewed', { source: source || 'direct' })
       .catch(() => undefined);
-    void billingService
-      .getOffer()
-      .then(setOffer)
-      .catch(() => undefined);
+    if (nativeStore) void loadPackages();
     let active = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let attempts = checkout === 'success' ? 5 : 1;
@@ -47,6 +56,10 @@ export default function Premium() {
       const next = await repository?.getSubscriptionTier().catch(() => undefined);
       if (!active) return;
       if (next) setTier(next);
+      if (nativeStore && next !== 'amplified') {
+        const ownsEntitlement = await billingService.hasProEntitlement().catch(() => false);
+        if (active && ownsEntitlement) setTier('amplified');
+      }
       attempts -= 1;
       if (checkout === 'success' && next !== 'amplified' && attempts > 0)
         timer = setTimeout(() => void refresh(), 1500);
@@ -56,7 +69,7 @@ export default function Premium() {
       active = false;
       if (timer) clearTimeout(timer);
     };
-  }, [checkout, source]);
+  }, [checkout, source, nativeStore]);
 
   const billingAction = async () => {
     if (demoMode) {
@@ -78,10 +91,25 @@ export default function Premium() {
           ?.trackEvent('checkout_started', { source: source || 'direct' })
           .catch(() => undefined);
         await billingService.startSubscription();
+        if (nativeStore && (await billingService.hasProEntitlement())) setTier('amplified');
       }
     } catch (cause) {
       Alert.alert(
         'Billing unavailable',
+        cause instanceof Error ? cause.message : 'Please try again.',
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const purchasePlan = async (plan: BillingPackage) => {
+    try {
+      setBusy(true);
+      if (await billingService.purchasePackage(plan.identifier)) setTier('amplified');
+    } catch (cause) {
+      Alert.alert(
+        'Purchase status',
         cause instanceof Error ? cause.message : 'Please try again.',
       );
     } finally {
@@ -149,15 +177,50 @@ export default function Premium() {
         </Text>
       </View>
       <View style={styles.offer}>
-        <View>
-          <Text style={styles.planLabel}>AMPLIFIED MONTHLY</Text>
-          <Text style={styles.priceText}>
-            {offer.price} <Text style={styles.month}>/ {offer.period}</Text>
-          </Text>
-        </View>
-        <Text style={styles.trial}>
-          Auto-renews monthly until canceled. Cancel anytime in your subscription settings.
-        </Text>
+        {nativeStore && tier === 'free' && (
+          <>
+            <Text style={styles.planLabel}>APPLE PURCHASE OPTIONS</Text>
+            {storeStatus === 'loading' && (
+              <Text style={styles.trial}>Loading App Store plans…</Text>
+            )}
+            {storeStatus === 'unavailable' && (
+              <>
+                <Text style={styles.trial}>
+                  The App Store couldn’t load plans. Try again in a moment.
+                </Text>
+                <Button
+                  label="Reload App Store plans"
+                  disabled={busy}
+                  variant="secondary"
+                  onPress={() => void loadPackages()}
+                />
+              </>
+            )}
+            {storeStatus === 'ready' &&
+              packages.map((plan) => (
+                <Button
+                  key={plan.identifier}
+                  label={`${plan.title} · ${plan.price}`}
+                  disabled={busy}
+                  variant="secondary"
+                  onPress={() => void purchasePlan(plan)}
+                />
+              ))}
+            <Text style={styles.trial}>
+              Subscriptions renew automatically unless canceled in your Apple Account settings.
+              Lifetime access is a one-time purchase.
+            </Text>
+          </>
+        )}
+        {!nativeStore && billingService.availability === 'stripe-web' && (
+          <View>
+            <Text style={styles.planLabel}>AMPLIFIED MONTHLY</Text>
+            <Text style={styles.priceText}>
+              $9.99 <Text style={styles.month}>/ month</Text>
+            </Text>
+            <Text style={styles.trial}>Auto-renews monthly until canceled.</Text>
+          </View>
+        )}
         <Button
           label={
             busy
@@ -173,7 +236,7 @@ export default function Premium() {
                       : 'App Store setup required'
           }
           icon="sunny"
-          disabled={busy || (!offer.configured && !demoMode)}
+          disabled={busy || (nativeStore && tier === 'free' && storeStatus !== 'ready')}
           onPress={() => void billingAction()}
         />
         <View style={styles.trustRow}>
@@ -183,6 +246,7 @@ export default function Premium() {
         {billingService.availability === 'native-store' && tier !== 'amplified' && !demoMode && (
           <Button
             label="Restore purchases"
+            disabled={busy}
             variant="ghost"
             onPress={async () => {
               try {
