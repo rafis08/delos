@@ -6,13 +6,11 @@ set -eu
 [ "${CI_XCODEBUILD_ACTION:-}" = archive ] || exit 0
 
 script_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
-if [ -n "${CI_APP_STORE_SIGNED_APP_PATH:-}" ] && [ -d "$CI_APP_STORE_SIGNED_APP_PATH" ]; then
-  sh "$script_dir/check_background_audio.sh" "$CI_APP_STORE_SIGNED_APP_PATH/Info.plist"
-else
-  set -- "${CI_ARCHIVE_PATH:?Missing Xcode Cloud archive path}"/Products/Applications/*.app/Info.plist
-  if [ "$#" -ne 1 ] || [ ! -f "$1" ]; then
-    echo "error: could not locate the Delos Music app in the Xcode Cloud archive"
-    exit 1
-  fi
-  sh "$script_dir/check_background_audio.sh" "$1"
+# An App Store export directory can contain an IPA. The archive contains the
+# unpacked app that xcodebuild just compiled, so inspect its actual Info.plist.
+set -- "${CI_ARCHIVE_PATH:?Missing Xcode Cloud archive path}"/Products/Applications/*.app/Info.plist
+if [ "$#" -ne 1 ] || [ ! -f "$1" ]; then
+  echo "error: could not locate the Delos Music app in the Xcode Cloud archive"
+  exit 1
 fi
+sh "$script_dir/check_background_audio.sh" "$1"
